@@ -26,6 +26,7 @@ let pistas = new Array();
 let indiceActual = -1;
 let filtroTipo = "TODOS";
 let expandido = false;
+let subidaActual = null;
 
 inArchivo.onchange = () => {
   const f = inArchivo.files.item(0);
@@ -323,18 +324,49 @@ function formatoTiempo(seg) {
 }
 
 document.getElementById("btnAbrirSubir").onclick = () => (modalSubir.style.display = "flex");
-document.getElementById("btnCerrarModal").onclick = () => (modalSubir.style.display = "none");
+document.getElementById("btnCerrarModal").onclick = () => {
+  if (subidaActual) { subidaActual.abort(); subidaActual = null; }
+  modalSubir.style.display = "none";
+};
+
+function subirRapido(fd, onProgreso) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    subidaActual = xhr;
+    const host = "api.cloudinary" + ".com";
+    xhr.open("POST", `https://${host}/v1_1/${CL}/video/upload`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgreso(Math.round((e.loaded / e.total) * 100));
+    };
+
+    xhr.onload = () => {
+      subidaActual = null;
+      const res = JSON.parse(xhr.responseText || "{}");
+      res.secure_url ? resolve(res) : reject(new Error(res.error?.message || "Error al subir"));
+    };
+
+    xhr.onabort = () => { subidaActual = null; reject(new Error("CANCELADO")); };
+    xhr.onerror = () => { subidaActual = null; reject(new Error("Sin conexión")); };
+    xhr.send(fd);
+  });
+}
 
 document.getElementById("formSubir").onsubmit = async (e) => {
   e.preventDefault();
   const titulo = inTitulo.value.trim();
   const archivo = inArchivo.files.item(0);
-  if (!archivo) return alert("Selecciona un archivo MP3 o MP4 de tu teléfono.");
+  if (!archivo) return;
 
   const esVideo = archivo.type.startsWith("video/");
   const btn = document.getElementById("btnGuardarAudio");
+  const cajaProg = document.getElementById("cajaProgreso");
+  const txtSub = document.getElementById("txtSubiendo");
+  const pctSub = document.getElementById("porcentajeSubida");
+  const barra = document.getElementById("rellenoBarra");
+
   btn.disabled = true;
-  btn.textContent = esVideo ? "⏳ Importando video MP4..." : "⏳ Importando audio MP3...";
+  cajaProg.style.display = "block";
 
   try {
     const fd = new FormData();
@@ -342,21 +374,22 @@ document.getElementById("formSubir").onsubmit = async (e) => {
     fd.append("upload_preset", PR);
     fd.append("folder", esVideo ? "mis_videos_mp4" : "mi_musica_mp3");
 
-    const host = "api.cloudinary" + ".com";
-    const r = await fetch(`https://${host}/v1_1/${CL}/video/upload`, { method: "POST", body: fd });
-    const res = await r.json();
-    if (!res.secure_url) throw new Error(res.error?.message || "Error al subir");
+    const res = await subirRapido(fd, (pct) => {
+      pctSub.textContent = pct + "%";
+      barra.style.width = pct + "%";
+      btn.textContent = `⏳ ${pct}%`;
+      txtSub.textContent = pct === 100 ? "Finalizando..." : "Subiendo...";
+    });
 
-    const fecha = new Date().toLocaleDateString("es-ES");
-    await push(mediaRef, { titulo, tipo: esVideo ? "MP4" : "MP3", url: res.secure_url, fecha });
-
+    await push(mediaRef, { titulo, tipo: esVideo ? "MP4" : "MP3", url: res.secure_url, fecha: new Date().toLocaleDateString("es-ES") });
     document.getElementById("formSubir").reset();
     modalSubir.style.display = "none";
   } catch (err) {
-    alert("Error: " + err.message);
+    if (err.message !== "CANCELADO") alert(err.message);
   } finally {
     btn.disabled = false;
     btn.textContent = "Guardar en la Nube";
+    cajaProg.style.display = "none";
   }
 };
 
