@@ -1,9 +1,14 @@
 const CLAVE_PRIVADA = "2007";
 const FB = "https://chat-clase-f7b1a-default-rtdb" + ".firebaseio.com";
+const CL = "b1x2v83x";
+const PR = "chat_clase";
 
 const modalLogin = document.getElementById("modalLogin");
+const modalSubir = document.getElementById("modalSubir");
 const listaEl = document.getElementById("listaAudios");
 const inBuscar = document.getElementById("inBuscar");
+const inArchivo = document.getElementById("inArchivo");
+const inTitulo = document.getElementById("inTitulo");
 const btnPermisos = document.getElementById("btnPermisos");
 
 const playerBar = document.getElementById("playerBar");
@@ -17,12 +22,18 @@ const barraProgreso = document.getElementById("barraProgreso");
 const btnPlay = document.getElementById("btnPlay");
 const btnRestaurarVid = document.getElementById("btnRestaurarVid");
 
-let pistas = [];
+let pistas = new Array();
 let indiceActual = -1;
 let filtroTipo = "TODOS";
 let expandido = false;
 
-// Permisos
+inArchivo.onchange = () => {
+  const f = inArchivo.files.item(0);
+  if (f) {
+    inTitulo.value = f.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
+  }
+};
+
 if (!("Notification" in window) || Notification.permission !== "default" || localStorage.getItem("mediaPermOk") === "1") {
   btnPermisos.style.display = "none";
 }
@@ -46,7 +57,6 @@ function notificarCambioPista(pista) {
   }
 }
 
-// Acceso con clave 2007
 function revisarAcceso() {
   modalLogin.style.display = sessionStorage.getItem("musicaAuth2007") === "ok" ? "none" : "flex";
 }
@@ -70,21 +80,19 @@ document.getElementById("btnSalir").onclick = () => {
   revisarAcceso();
 };
 
-// Conexión a Firebase
 const cdn = "https://www.gstatic" + ".com/firebasejs/10.12.2/";
 const { initializeApp } = await import(cdn + "firebase-app.js");
-const { getDatabase, ref, remove, onValue } = await import(cdn + "firebase-database.js");
+const { getDatabase, ref, push, remove, onValue } = await import(cdn + "firebase-database.js");
 
 const db = getDatabase(initializeApp({ databaseURL: FB }));
 const mediaRef = ref(db, "mi_musica");
 
 onValue(mediaRef, (snap) => {
   const data = snap.val();
-  pistas = data ? Object.entries(data).map(([id, v]) => ({ id, ...v })).reverse() : [];
+  pistas = data ? Object.entries(data).map((par) => ({ id: par.at(0), ...par.at(1) })).reverse() : new Array();
   renderizar();
 });
 
-// Pestañas MP3 / MP4
 const botonesTab = document.querySelectorAll("#barraFiltros .tab");
 botonesTab.forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -114,7 +122,7 @@ function renderizar() {
   });
 
   if (!filtradas.length) {
-    listaEl.innerHTML = `<div class="vacio">No hay archivos disponibles en esta sección.</div>`;
+    listaEl.innerHTML = `<div class="vacio">No hay archivos aquí. Pulsa <strong>+ Importar</strong> para elegir desde tu teléfono.</div>`;
     return;
   }
 
@@ -153,7 +161,6 @@ function renderizar() {
 }
 
 inBuscar.oninput = renderizar;
-// Reproducción y segundo plano
 function configurarControlesPantallaBloqueo(pista, esVideo) {
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -177,7 +184,7 @@ document.addEventListener("visibilitychange", () => {
 function tocarPista(idx) {
   if (idx < 0 || idx >= pistas.length) return;
   indiceActual = idx;
-  const pista = pistas[idx];
+  const pista = pistas.at(idx);
   const esVideo = esArchivoVideo(pista);
 
   playerBar.style.display = "flex";
@@ -197,7 +204,6 @@ function tocarPista(idx) {
   renderizar();
 }
 
-// Cerrar y detener reproductor (botón ✕ o deslizando la barra)
 function cerrarTodoReproductor() {
   if (expandido) btnFull.onclick();
   mediaTag.pause();
@@ -213,21 +219,22 @@ function cerrarTodoReproductor() {
 
 document.getElementById("btnCerrarPlayer").onclick = cerrarTodoReproductor;
 
-// Gesto de deslizar (swipe) para quitar la barra inferior
 let startX = 0, startY = 0, moviendo = false;
 
 playerBar.addEventListener("touchstart", (e) => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") return;
-  startX = e.touches[0].clientX;
-  startY = e.touches[0].clientY;
+  const toque = e.touches.item(0);
+  startX = toque.clientX;
+  startY = toque.clientY;
   moviendo = true;
   playerBar.style.transition = "none";
 }, { passive: true });
 
 playerBar.addEventListener("touchmove", (e) => {
   if (!moviendo) return;
-  const dx = e.touches[0].clientX - startX;
-  const dy = Math.max(0, e.touches[0].clientY - startY);
+  const toque = e.touches.item(0);
+  const dx = toque.clientX - startX;
+  const dy = Math.max(0, toque.clientY - startY);
   playerBar.style.transform = `translate(${dx}px, ${dy}px)`;
   playerBar.style.opacity = Math.max(0.2, 1 - (Math.abs(dx) + dy) / 220);
 }, { passive: true });
@@ -236,8 +243,9 @@ playerBar.addEventListener("touchend", (e) => {
   if (!moviendo) return;
   moviendo = false;
   playerBar.style.transition = "transform .25s ease, opacity .25s ease";
-  const dx = e.changedTouches[0].clientX - startX;
-  const dy = e.changedTouches[0].clientY - startY;
+  const toque = e.changedTouches.item(0);
+  const dx = toque.clientX - startX;
+  const dy = toque.clientY - startY;
 
   if (Math.abs(dx) > 90 || dy > 45) {
     playerBar.style.transform = `translate(${dx > 0 ? 300 : -300}px, ${dy}px)`;
@@ -249,7 +257,6 @@ playerBar.addEventListener("touchend", (e) => {
   }
 });
 
-// Agrandar video
 const btnFull = document.getElementById("btnFull");
 
 btnFull.onclick = async () => {
@@ -290,26 +297,13 @@ btnRestaurarVid.onclick = () => {
 
 btnPlay.onclick = () => {
   if (!mediaTag.src && pistas.length) return tocarPista(0);
-  if (mediaTag.paused) {
-    mediaTag.play();
-    btnPlay.textContent = "⏸";
-  } else {
-    mediaTag.pause();
-    btnPlay.textContent = "▶";
-  }
+  if (mediaTag.paused) { mediaTag.play(); btnPlay.textContent = "⏸"; }
+  else { mediaTag.pause(); btnPlay.textContent = "▶"; }
 };
 
-document.getElementById("btnNext").onclick = () => {
-  if (pistas.length) tocarPista((indiceActual + 1) % pistas.length);
-};
-
-document.getElementById("btnPrev").onclick = () => {
-  if (pistas.length) tocarPista((indiceActual - 1 + pistas.length) % pistas.length);
-};
-
-mediaTag.onended = () => {
-  if (pistas.length) tocarPista((indiceActual + 1) % pistas.length);
-};
+document.getElementById("btnNext").onclick = () => { if (pistas.length) tocarPista((indiceActual + 1) % pistas.length); };
+document.getElementById("btnPrev").onclick = () => { if (pistas.length) tocarPista((indiceActual - 1 + pistas.length) % pistas.length); };
+mediaTag.onended = () => { if (pistas.length) tocarPista((indiceActual + 1) % pistas.length); };
 
 mediaTag.ontimeupdate = () => {
   if (!mediaTag.duration) return;
@@ -319,9 +313,7 @@ mediaTag.ontimeupdate = () => {
 };
 
 barraProgreso.oninput = () => {
-  if (mediaTag.duration) {
-    mediaTag.currentTime = (barraProgreso.value / 100) * mediaTag.duration;
-  }
+  if (mediaTag.duration) mediaTag.currentTime = (barraProgreso.value / 100) * mediaTag.duration;
 };
 
 function formatoTiempo(seg) {
@@ -329,6 +321,44 @@ function formatoTiempo(seg) {
   const s = Math.floor(seg % 60).toString().padStart(2, "0");
   return `${m}:${s}`;
 }
+
+document.getElementById("btnAbrirSubir").onclick = () => (modalSubir.style.display = "flex");
+document.getElementById("btnCerrarModal").onclick = () => (modalSubir.style.display = "none");
+
+document.getElementById("formSubir").onsubmit = async (e) => {
+  e.preventDefault();
+  const titulo = inTitulo.value.trim();
+  const archivo = inArchivo.files.item(0);
+  if (!archivo) return alert("Selecciona un archivo MP3 o MP4 de tu teléfono.");
+
+  const esVideo = archivo.type.startsWith("video/");
+  const btn = document.getElementById("btnGuardarAudio");
+  btn.disabled = true;
+  btn.textContent = esVideo ? "⏳ Importando video MP4..." : "⏳ Importando audio MP3...";
+
+  try {
+    const fd = new FormData();
+    fd.append("file", archivo);
+    fd.append("upload_preset", PR);
+    fd.append("folder", esVideo ? "mis_videos_mp4" : "mi_musica_mp3");
+
+    const host = "api.cloudinary" + ".com";
+    const r = await fetch(`https://${host}/v1_1/${CL}/video/upload`, { method: "POST", body: fd });
+    const res = await r.json();
+    if (!res.secure_url) throw new Error(res.error?.message || "Error al subir");
+
+    const fecha = new Date().toLocaleDateString("es-ES");
+    await push(mediaRef, { titulo, tipo: esVideo ? "MP4" : "MP3", url: res.secure_url, fecha });
+
+    document.getElementById("formSubir").reset();
+    modalSubir.style.display = "none";
+  } catch (err) {
+    alert("Error: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Guardar en la Nube";
+  }
+};
 
 function esc(s) {
   const p = document.createElement("p");
