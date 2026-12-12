@@ -11,10 +11,16 @@
   "theme_color": "#1db954",
   "icons": [
     {
-      "src": "data:image/svg+xml;utf8,<svg xmlns='http://w3.org' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='%231db954'/><text x='50%' y='58%' font-size='260' text-anchor='middle' dominant-baseline='middle' fill='%23ffffff'>🎵</text></svg>",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
